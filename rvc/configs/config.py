@@ -242,7 +242,8 @@ class Config:
                 self.preprocess_per = 3.0
         else:
             logger.info("No supported Nvidia GPU found")
-            self.device = self.instead = "cpu"
+            # ARI: Apple's GPU when there is one. Inference only: training picks its own device from infer_device.
+            self.device = self.instead = "mps" if torch.backends.mps.is_available() else "cpu"
             self.dtype = torch.float32
             self.is_half = False
             self.preprocess_per = 3.0
@@ -262,6 +263,10 @@ class Config:
             x_query = 6
             x_center = 38
             x_max = 41
+
+        # ARI: it converts a phrase at a time, and a second either side of a two-second phrase doubled the work.
+        if self.device == "mps":
+            x_pad = 0.5
 
         if self.gpu_mem is not None and self.gpu_mem <= 4:
             x_pad = 1

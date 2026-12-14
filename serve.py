@@ -87,6 +87,7 @@ def _load_rvc(voice_dir, model_file="model.pth"):
     feats = os.path.join(voice_dir, "model_features.npy")
     state["index"] = feats if os.path.exists(feats) else ""
     sys.stderr.write(f"[KokoroRVC] loaded RVC voice {model_file} from {voice_dir}\n")
+    threading.Thread(target=_warm, daemon=True).start()
 
 
 _kokoro_f0 = {}
@@ -110,6 +111,32 @@ def _default_pitch(s, kokoro_voice):
     return round(12 * np.log2(target / base)) if target and base else 0
 
 
+# Apple's GPU compiles its work again for every length it hasn't seen, about half a second each time, and no two phrases are
+# the same length. So phrases are padded with silence to whole seconds, and the usual lengths are compiled before they're needed.
+LENGTH_STEP = 16000
+WARM_SECONDS = range(1, 9)
+
+
+def _on_apple_gpu(vc):
+    return str(vc.config.device).startswith("mps")
+
+
+def _warm():
+    vc = state["vc"]
+    if vc is None or not _on_apple_gpu(vc):
+        return
+    from infer.hubert import load_hubert_model
+    for seconds in WARM_SECONDS:
+        with lock:
+            if state["vc"] is not vc:
+                return
+            if vc.hubert_model is None:
+                vc.hubert_model = load_hubert_model(vc.config.device, vc.config.is_half)
+            t = np.arange(seconds * 16000) / 16000
+            vc.pipeline.pipeline(vc.hubert_model, vc.net_g, 0, (0.1 * np.sin(2 * np.pi * 220 * t)).astype(np.float32), [0, 0, 0], 0, "rmvpe",
+                                 state["index"], 0.75, vc.if_f0, vc.tgt_sr, 0, 1.0, vc.version, 0.33)
+
+
 def _synth(text, kokoro_voice, speed, pitch, index_rate, protect):
     parts = [a.numpy() if hasattr(a, "numpy") else np.asarray(a) for _, _, a in kokoro(text, voice=kokoro_voice, speed=speed)]
     audio = np.concatenate(parts) if parts else np.zeros(1, dtype=np.float32)
@@ -120,8 +147,12 @@ def _synth(text, kokoro_voice, speed, pitch, index_rate, protect):
     if vc.hubert_model is None:
         vc.hubert_model = load_hubert_model(vc.config.device, vc.config.is_half)
     audio16 = librosa.resample(audio.astype(np.float32), orig_sr=OUT_SR, target_sr=16000)
+    spoken = len(audio16)
+    if _on_apple_gpu(vc):
+        audio16 = np.pad(audio16, (0, -spoken % LENGTH_STEP))
     out = vc.pipeline.pipeline(vc.hubert_model, vc.net_g, 0, audio16, [0, 0, 0], int(pitch), "rmvpe",
                                state["index"], index_rate, vc.if_f0, vc.tgt_sr, 0, 1.0, vc.version, protect)
+    out = out[:spoken * vc.tgt_sr // 16000]
     # RVC voices come out at their training rate (40 kHz here). Everything that plays ARI's voice was built around
     # 24 kHz, so hand back the same.
     out = np.asarray(out, dtype=np.float32) / (32768.0 if np.abs(out).max() > 1.0 else 1.0)

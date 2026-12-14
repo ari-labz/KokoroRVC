@@ -53,8 +53,8 @@ class Pipeline(object):
         )
         self.sr = 16000  # hubert输入采样率
         self.window = 160  # 每帧点数
-        self.t_pad = self.sr * self.x_pad  # 每条前后pad时间
-        self.t_pad_tgt = tgt_sr * self.x_pad
+        self.t_pad = int(self.sr * self.x_pad)  # 每条前后pad时间
+        self.t_pad_tgt = int(tgt_sr * self.x_pad)
         self.t_pad2 = self.t_pad * 2
         self.t_query = self.sr * self.x_query  # 查询切点前后查询时间
         self.t_center = self.sr * self.x_center  # 查询切点位置
@@ -101,7 +101,8 @@ class Pipeline(object):
                 self.model_rmvpe = RMVPE(
                     "%s/rmvpe.pt" % os.environ["rmvpe_root"],
                     is_half=self.is_half,
-                    device=self.device,
+                    # ARI: pitch tracking is several times slower on Apple's GPU than on the CPU beside it.
+                    device="cpu" if str(self.device).startswith("mps") else self.device,
                 )
             f0 = self.model_rmvpe.infer_from_audio(x, thred=0.03)
 
@@ -285,7 +286,12 @@ class Pipeline(object):
             try:
                 if file_index.endswith(".npy"):
                     # ARI: a plain feature matrix, searched in NumPy (see the search above).
-                    index, index_vectors = "numpy", np.load(file_index).astype(np.float32)
+                    # Kept between calls: it is tens of megabytes, and every spoken phrase is a call.
+                    changed = os.path.getmtime(file_index)
+                    if getattr(self, "features_from", None) != (file_index, changed):
+                        self.features = np.load(file_index).astype(np.float32)
+                        self.features_from = (file_index, changed)
+                    index, index_vectors = "numpy", self.features
                 else:
                     index = faiss.read_index(file_index)
                     index_vectors = index.reconstruct_n(0, index.ntotal)
