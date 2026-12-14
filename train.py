@@ -27,6 +27,19 @@ PY = sys.executable
 running = {"proc": None}
 
 
+def _find_ffmpeg():
+    # RVC reads clips with the ffmpeg command, which not every machine has. The one installed with this module is used when there is none.
+    if shutil.which("ffmpeg"):
+        return
+    import imageio_ffmpeg
+    folder = os.path.join(os.path.dirname(PY), "ffmpeg")
+    os.makedirs(folder, exist_ok=True)
+    link = os.path.join(folder, "ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+    if not os.path.exists(link):
+        shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), link)
+    os.environ["PATH"] = folder + os.pathsep + os.environ.get("PATH", "")
+
+
 def _forward_stop(signum, _frame):
     # Cancel from ARI stops this script; take the current RVC step (its own process group) down with it.
     if (proc := running["proc"]) and proc.poll() is None:
@@ -48,6 +61,7 @@ def main():
     p.add_argument("--retrain", action="store_true")
     a = p.parse_args()
 
+    _find_ffmpeg()
     exp = re.sub(r"[^A-Za-z0-9_-]+", "_", a.name)
     exp_dir = os.path.join(RVC_DIR, "logs", exp)
     os.makedirs(a.voice_dir, exist_ok=True)

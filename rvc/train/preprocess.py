@@ -50,6 +50,8 @@ class PreProcess:
         self.per = per
         self.overlap = 0.3
         self.tail = self.per + self.overlap
+        # ARI: the trainer silently skips anything of 0.75 s or less (the first length group in train.py), so nothing is written shorter than this.
+        self.shortest = int(0.8 * sr)
         self.max = 0.9
         self.alpha = 0.75
         self.exp_dir = exp_dir
@@ -67,6 +69,8 @@ class PreProcess:
                 % (output_key, idx1, tmp_max)
             )
             return False
+        if len(tmp_audio) < self.shortest:
+            tmp_audio = np.pad(tmp_audio, (0, self.shortest - len(tmp_audio)))
         tmp_audio = (tmp_audio / tmp_max * (self.max * self.alpha)) + (
             1 - self.alpha
         ) * tmp_audio
@@ -104,9 +108,13 @@ class PreProcess:
                         idx1 += 1
                     else:
                         tmp_audio = audio[start:]
+                        # ARI: a short end takes a little more of what came before it, as training ignores very short pieces.
+                        if i > 1 and len(tmp_audio) < self.shortest:
+                            tmp_audio = audio[-self.shortest:]
                         idx1 += 1
                         break
-            self.norm_write(tmp_audio, output_key, idx1)
+                # ARI: once per slice. After the loop, only the last part of a clip with a pause in it was kept.
+                self.norm_write(tmp_audio, output_key, idx1)
             if should_report(progress_index, total):
                 println(
                     i18n("[数据切分] 进度：%s/%s | %s")

@@ -19,7 +19,7 @@ import urllib.request
 MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 RVC_DIR = os.path.join(MODULE_DIR, "rvc")
 VENV_DIR = os.path.join(MODULE_DIR, "venv")
-DEPS_VERSION = 2
+DEPS_VERSION = 3
 STAMP = os.path.join(VENV_DIR, ".ari_deps_version")
 
 HF = "https://huggingface.co"
@@ -39,7 +39,7 @@ PACKAGES = [
     "numpy>=1.26.4,<2", "scipy>=1.13.1,<2", "librosa>=0.10.2,<0.11", "soundfile>=0.13.0,<1",
     "transformers>=4.49.0,<4.50", "faiss-cpu>=1.13.0,<2", "praat-parselmouth>=0.4.5,<1",
     "torchfcpe>=0.0.4,<0.1", "einops>=0.8.0,<1", "local-attention>=1.11.0,<2", "hyper-connections>=0.1.8,<0.4.3",
-    "scikit-learn>=1.6.0,<2", "tensorboard>=2.19.0", "tqdm", "PyYAML", "av>=15.1.0,<16", "ffmpeg-python",
+    "scikit-learn>=1.6.0,<2", "tensorboard>=2.19.0", "tqdm", "PyYAML", "av>=15.1.0,<16", "ffmpeg-python", "imageio-ffmpeg>=0.6.0,<1",
     "matplotlib>=3.8.2,<4", "flask", "kokoro>=0.9.4", "misaki[en]>=0.9.4",
 ]
 
